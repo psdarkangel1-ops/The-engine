@@ -42,6 +42,9 @@ jobs:
         run: |
           mkdir -p /tmp/output
           docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp/ue4-home \
+            -e XDG_CONFIG_HOME=/tmp/ue4-home/.config \
             -v /tmp/project/src:/project \
             -v /tmp/output:/output \
             ghcr.io/epicgames/unreal-engine:dev-slim-${{ inputs.ue_version }} \
