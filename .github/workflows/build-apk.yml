@@ -1,0 +1,62 @@
+name: Build UE Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      zip_url:
+        description: 'Прямая ссылка на ваш ZIP-архив (200 МБ)'
+        required: true
+        type: string
+      ue_version:
+        description: 'Тег версии движка (например 5.5.0 или 5.4.4)'
+        required: true
+        default: '5.5.0'
+        type: string
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Освобождение места на диске
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: false
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: Скачивание и распаковка проекта
+        run: |
+          mkdir -p /tmp/project
+          curl -L "${{ inputs.zip_url }}" -o /tmp/project/game.zip
+          unzip -q /tmp/project/game.zip -d /tmp/project/src
+          rm /tmp/project/game.zip
+
+      - name: Вход в реестр образов Epic Games
+        run: echo "${{ secrets.GH_PACKAGES_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+      - name: Сборка APK внутри контейнера Unreal Engine
+        run: |
+          mkdir -p /tmp/output
+          docker run --rm \
+            -v /tmp/project/src:/project \
+            -v /tmp/output:/output \
+            ghcr.io/epicgames/unreal-engine:dev-slim-${{ inputs.ue_version }} \
+            bash -c '
+              UPROJECT=$(find /project -name "*.uproject" | head -n 1)
+              echo "Найден проект: $UPROJECT"
+              /home/ue4/UnrealEngine/Engine/Build/BatchFiles/RunUAT.sh BuildCookRun \
+                -project="$UPROJECT" \
+                -noP4 -platform=Android -cookflavor=ASTC \
+                -clientconfig=Development -cook -allmaps -build -stage -pak -archive \
+                -archivedirectory=/output
+            '
+
+      - name: Загрузка готового APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Android-APK
+          path: /tmp/output/Android_ASTC/*.apk
