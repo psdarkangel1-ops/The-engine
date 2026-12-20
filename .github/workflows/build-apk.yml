@@ -18,6 +18,15 @@ jobs:
   build-android:
     runs-on: ubuntu-latest
     steps:
+      - name: Проверка ссылки на движок
+        env:
+          UE_LINUX_URL: ${{ inputs.ue_linux_url || secrets.UE_LINUX_URL }}
+        run: |
+          if [ -z "$UE_LINUX_URL" ]; then
+            echo "Укажите ue_linux_url или добавьте GitHub Actions secret UE_LINUX_URL" >&2
+            exit 1
+          fi
+
       - name: Освобождение места на диске
         uses: jlumbroso/free-disk-space@main
         with:
@@ -66,10 +75,6 @@ jobs:
           ZIP_URL: ${{ inputs.zip_url }}
         run: |
           set -euo pipefail
-          if [ -z "$UE_LINUX_URL" ]; then
-            echo "Укажите ue_linux_url или добавьте GitHub Actions secret UE_LINUX_URL" >&2
-            exit 1
-          fi
           TMP_FREE=$(df -Pk /tmp | awk 'NR == 2 { print $4 }')
           MNT_FREE=0
           if [ -d /mnt ]; then
