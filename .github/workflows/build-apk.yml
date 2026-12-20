@@ -41,13 +41,15 @@ jobs:
       - name: Сборка APK внутри контейнера Unreal Engine
         run: |
           mkdir -p /tmp/output
+          UE_IMAGE="ghcr.io/epicgames/unreal-engine:dev-slim-${{ inputs.ue_version }}"
+          docker pull "$UE_IMAGE"
+          UE_UID=$(docker run --rm --entrypoint id "$UE_IMAGE" -u)
+          UE_GID=$(docker run --rm --entrypoint id "$UE_IMAGE" -g)
+          sudo chown -R "$UE_UID:$UE_GID" /tmp/project/src /tmp/output
           docker run --rm \
-            --user "$(id -u):$(id -g)" \
-            -e HOME=/tmp/ue4-home \
-            -e XDG_CONFIG_HOME=/tmp/ue4-home/.config \
             -v /tmp/project/src:/project \
             -v /tmp/output:/output \
-            ghcr.io/epicgames/unreal-engine:dev-slim-${{ inputs.ue_version }} \
+            "$UE_IMAGE" \
             bash -c '
               UPROJECT=$(find /project -name "*.uproject" | head -n 1)
               echo "Найден проект: $UPROJECT"
