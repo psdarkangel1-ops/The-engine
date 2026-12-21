@@ -20,6 +20,7 @@ permissions:
 jobs:
   build-android:
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     steps:
       - name: Проверка ссылки на движок
         env:
@@ -206,7 +207,7 @@ jobs:
 
           BAKE_LOG=/tmp/gsx-bake.log
           VERIFY_LOG=/tmp/gsx-verify.log
-          "$EDITOR" "$UPROJECT" \
+          timeout --signal=TERM --kill-after=30s 10m "$EDITOR" "$UPROJECT" \
             -run=GSXPrepare \
             -unattended -nullrhi -nop4 -nosound -stdout \
             -FullStdOutLogOutput -utf8output -NoAssetRegistryCache \
@@ -216,14 +217,15 @@ jobs:
           test -s "$BAKED_DIR/M_Sky.uasset"
           test -s "$BAKED_DIR/T_sun.uasset"
 
-          "$EDITOR" "$UPROJECT" \
+          timeout --signal=TERM --kill-after=30s 10m "$EDITOR" "$UPROJECT" \
+            -run=GSXPrepare \
             -unattended -nullrhi -nop4 -nosound -stdout \
             -FullStdOutLogOutput -utf8output -NoAssetRegistryCache -GSXVerify \
             2>&1 | tee "$VERIFY_LOG"
           grep -Fq 'GSX_RELOAD_OK 20 materials 109 textures 1 catalog' "$VERIFY_LOG"
 
           APK_BUILD_LOG=/tmp/gsx-android-build.log
-          "$RUN_UAT" BuildCookRun \
+          timeout --signal=TERM --kill-after=30s 120m "$RUN_UAT" BuildCookRun \
             -project="$UPROJECT" \
             -target=GSX \
             -noP4 \
