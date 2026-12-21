@@ -147,6 +147,38 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          ENGINE_INI="$(dirname "$UPROJECT")/Config/DefaultEngine.ini"
+          if [ ! -f "$ENGINE_INI" ]; then
+            echo "Не найден файл конфигурации $ENGINE_INI" >&2
+            exit 1
+          fi
+          python3 - "$ENGINE_INI" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          path = Path(sys.argv[1])
+          text = path.read_text()
+          section = "[/Script/AndroidRuntimeSettings.AndroidRuntimeSettings]"
+          match = re.search(rf"(?m)^\s*{re.escape(section)}\s*$", text)
+
+          if match:
+              start = match.end()
+              next_section = re.search(r"(?m)^\s*\[", text[start:])
+              end = start + next_section.start() if next_section else len(text)
+              body = text[start:end]
+              setting = re.compile(r"(?mi)^\s*bPackageDataInsideApk\s*=.*$")
+              if setting.search(body):
+                  body = setting.sub("bPackageDataInsideApk=True", body)
+              else:
+                  body = body.rstrip() + "\nbPackageDataInsideApk=True\n"
+              text = text[:start] + body + text[end:]
+          else:
+              text = text.rstrip() + f"\n\n{section}\nbPackageDataInsideApk=True\n"
+
+          path.write_text(text)
+          PY
+          grep -A8 -F '[/Script/AndroidRuntimeSettings.AndroidRuntimeSettings]' "$ENGINE_INI"
           "$RUN_UAT" BuildCookRun \
             -project="$UPROJECT" \
             -noP4 \
@@ -175,3 +207,12 @@ jobs:
           gh release upload V4 "$APK#GSX-Android.apk" \
             --repo "$GITHUB_REPOSITORY" \
             --clobber
+
+      - name: Загрузка APK и OBB как workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Android-APK-and-OBB
+          path: |
+            /tmp/output/**/*.apk
+            /tmp/output/**/*.obb
+          if-no-files-found: warn
