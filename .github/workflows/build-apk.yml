@@ -11,7 +11,7 @@ on:
       zip_url:
         description: 'Прямая ссылка на ZIP проекта из Releases'
         required: true
-        default: 'https://github.com/psdarkangel1-ops/The-engine/releases/download/V4/GSX_UE59.zip'
+        default: 'https://github.com/psdarkangel1-ops/The-engine/releases/download/V4/GSX_UE59_CookFix.zip'
         type: string
 
 permissions:
@@ -123,6 +123,10 @@ jobs:
           df -h "$BASE_DIR"
 
           curl --fail --location --retry 3 --connect-timeout 30 "$ZIP_URL" -o "$BASE_DIR/project.zip"
+          echo '63eced5e3e12c93b75a2c109c69cf683e0466b85403206604d7f14e097e633c6  '"$BASE_DIR/project.zip" | sha256sum --check --status || {
+            echo "Контрольная сумма GSX_UE59_CookFix.zip не совпала" >&2
+            exit 1
+          }
           unzip -q "$BASE_DIR/project.zip" -d "$PROJECT_DIR"
           rm -f "$BASE_DIR/project.zip"
 
@@ -143,15 +147,30 @@ jobs:
           echo "Найден движок: $RUN_UAT"
           echo "Найден проект: $UPROJECT"
 
-      - name: Сборка APK
+      - name: Bake, verify and package Android APK
         shell: bash
         run: |
           set -euo pipefail
-          ENGINE_INI="$(dirname "$UPROJECT")/Config/DefaultEngine.ini"
+          PROJECT_DIR="$(dirname "$UPROJECT")"
+          ENGINE_INI="$PROJECT_DIR/Config/DefaultEngine.ini"
+          BAKED_DIR="$PROJECT_DIR/Content/GSXBaked"
+          EDITOR="$UE_ROOT/Engine/Binaries/Linux/UnrealEditor"
+          if [ -x "$EDITOR-Cmd" ]; then
+            EDITOR="$EDITOR-Cmd"
+          fi
+          BUILD_SCRIPT="$UE_ROOT/Engine/Build/BatchFiles/Linux/Build.sh"
+          if [ ! -x "$BUILD_SCRIPT" ] || [ ! -x "$EDITOR" ]; then
+            echo "Не найдены исполняемые Build.sh или UnrealEditor в $UE_ROOT" >&2
+            exit 1
+          fi
           if [ ! -f "$ENGINE_INI" ]; then
             echo "Не найден файл конфигурации $ENGINE_INI" >&2
             exit 1
           fi
+
+          python3 "$PROJECT_DIR/Source/Checks/sourcecheck.py"
+          python3 "$PROJECT_DIR/Source/Checks/contract.py"
+
           python3 - "$ENGINE_INI" <<'PY'
           import re
           import sys
@@ -178,23 +197,59 @@ jobs:
 
           path.write_text(text)
           PY
-          grep -A8 -F '[/Script/AndroidRuntimeSettings.AndroidRuntimeSettings]' "$ENGINE_INI"
+
+          echo "Сборка Linux editor target для GSXBake"
+          bash "$BUILD_SCRIPT" GSXEditor Linux Development \
+            -Project="$UPROJECT" \
+            -NoHotReloadFromIDE \
+            -MaxParallelActions=2
+
+          BAKE_LOG=/tmp/gsx-bake.log
+          VERIFY_LOG=/tmp/gsx-verify.log
+          "$EDITOR" "$UPROJECT" \
+            -run=GSXPrepare \
+            -unattended -nullrhi -nop4 -nosound -stdout \
+            -FullStdOutLogOutput -utf8output -NoAssetRegistryCache \
+            2>&1 | tee "$BAKE_LOG"
+          grep -Fq 'GSX_BAKE_OK 20 materials 109 textures 1 catalog' "$BAKE_LOG"
+          test -s "$BAKED_DIR/GSXCatalog.uasset"
+          test -s "$BAKED_DIR/M_Sky.uasset"
+          test -s "$BAKED_DIR/T_sun.uasset"
+
+          "$EDITOR" "$UPROJECT" \
+            -unattended -nullrhi -nop4 -nosound -stdout \
+            -FullStdOutLogOutput -utf8output -NoAssetRegistryCache -GSXVerify \
+            2>&1 | tee "$VERIFY_LOG"
+          grep -Fq 'GSX_RELOAD_OK 20 materials 109 textures 1 catalog' "$VERIFY_LOG"
+
+          APK_BUILD_LOG=/tmp/gsx-android-build.log
           "$RUN_UAT" BuildCookRun \
             -project="$UPROJECT" \
+            -target=GSX \
             -noP4 \
             -platform=Android \
             -cookflavor=ASTC \
             -clientconfig=Development \
             -cook \
+            -cookall \
             -allmaps \
+            -map=/Engine/Maps/Entry \
             -build \
             -stage \
             -pak \
             -package \
             -archive \
-            -archivedirectory=/tmp/output
+            -skipbuildeditor \
+            -unattended \
+            -utf8output \
+            -nullrhi \
+            -AdditionalCookerOptions="-NoSound -stdout -NoAssetRegistryCache -CookDir=\"$BAKED_DIR\"" \
+            -UbtArgs="-MaxParallelActions=2" \
+            -archivedirectory=/tmp/output \
+            2>&1 | tee "$APK_BUILD_LOG"
+          grep -Fq 'GSX_COOK_READY /Game/GSXBaked' "$APK_BUILD_LOG"
 
-      - name: Проверка игровых данных внутри APK
+      - name: Verify APK contains all GSX cooked assets
         shell: bash
         run: |
           set -euo pipefail
@@ -203,16 +258,8 @@ jobs:
             echo "APK не найден в /tmp/output" >&2
             exit 1
           fi
-          if ! unzip -Z1 "$APK" | grep -Fxq 'assets/main.obb.png'; then
-            echo "APK не содержит assets/main.obb.png; игровые данные не встроены" >&2
-            exit 1
-          fi
-          DATA_SIZE=$(unzip -p "$APK" assets/main.obb.png | wc -c)
-          if [ "$DATA_SIZE" -lt 1000000 ]; then
-            echo "Встроенные игровые данные подозрительно малы: $DATA_SIZE bytes" >&2
-            exit 1
-          fi
-          echo "В APK встроено игровых данных: $DATA_SIZE bytes"
+          python3 "$PROJECT_DIR/Source/Checks/packaged.py" "$APK" | tee /tmp/gsx-apk-check.log
+          grep -Fq 'GSX_APK_OK' /tmp/gsx-apk-check.log
 
       - name: Загрузка APK в Release
         env:
@@ -225,15 +272,15 @@ jobs:
             echo "APK не найден в /tmp/output" >&2
             exit 1
           fi
-          gh release upload V4 "$APK#GSX-Android.apk" \
+          gh release upload V4 "$APK#GSX-5.9.3-CookFix.apk" \
             --repo "$GITHUB_REPOSITORY" \
             --clobber
 
       - name: Загрузка APK и OBB как workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Android-APK-and-OBB
+          name: GSX-5.9.3-CookFix
           path: |
             /tmp/output/**/*.apk
             /tmp/output/**/*.obb
-          if-no-files-found: warn
+          if-no-files-found: error
