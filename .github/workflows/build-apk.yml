@@ -114,7 +114,8 @@ jobs:
             'FeaturePacks/*'
           unzip -q "$UE_ARCHIVE" -d "$UE_ROOT" \
             '*/Intermediate/Build/Android/*' \
-            '*/Intermediate/Build/Linux/*'
+            '*/Intermediate/Build/Linux/*' \
+            '*/Intermediate/Build/BuildRules/*'
           rm -f "$UE_ARCHIVE"
           df -h "$BASE_DIR"
 
