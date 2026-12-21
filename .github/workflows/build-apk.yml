@@ -90,7 +90,7 @@ jobs:
           set -euo pipefail
           TMP_FREE=$(df -Pk /tmp | awk 'NR == 2 { print $4 }')
           MNT_FREE=0
-          if [ -d /mnt ]; then
+          if [ -d /mnt ] && [ -w /mnt ]; then
             MNT_FREE=$(df -Pk /mnt | awk 'NR == 2 { print $4 }')
           fi
 
