@@ -14,6 +14,9 @@ on:
         default: 'https://github.com/psdarkangel1-ops/The-engine/releases/download/V4/GSX_UE59.zip'
         type: string
 
+permissions:
+  contents: write
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
@@ -158,9 +161,17 @@ jobs:
             -archive \
             -archivedirectory=/tmp/output
 
-      - name: Загрузка готового APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Android-APK
-          path: /tmp/output/**/*.apk
-          if-no-files-found: error
+      - name: Загрузка APK в Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=$(find /tmp/output -type f -name '*.apk' -print -quit)
+          if [ -z "$APK" ]; then
+            echo "APK не найден в /tmp/output" >&2
+            exit 1
+          fi
+          gh release upload V4 "$APK#GSX-Android.apk" \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber
