@@ -190,8 +190,29 @@ jobs:
             -build \
             -stage \
             -pak \
+            -package \
             -archive \
             -archivedirectory=/tmp/output
+
+      - name: Проверка игровых данных внутри APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=$(find /tmp/output -type f -name '*.apk' -print -quit)
+          if [ -z "$APK" ]; then
+            echo "APK не найден в /tmp/output" >&2
+            exit 1
+          fi
+          if ! unzip -Z1 "$APK" | grep -Fxq 'assets/main.obb.png'; then
+            echo "APK не содержит assets/main.obb.png; игровые данные не встроены" >&2
+            exit 1
+          fi
+          DATA_SIZE=$(unzip -p "$APK" assets/main.obb.png | wc -c)
+          if [ "$DATA_SIZE" -lt 1000000 ]; then
+            echo "Встроенные игровые данные подозрительно малы: $DATA_SIZE bytes" >&2
+            exit 1
+          fi
+          echo "В APK встроено игровых данных: $DATA_SIZE bytes"
 
       - name: Загрузка APK в Release
         env:
