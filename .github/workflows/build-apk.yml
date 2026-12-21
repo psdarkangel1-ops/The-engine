@@ -106,17 +106,17 @@ jobs:
 
           curl --fail --location --retry 3 --connect-timeout 30 "$UE_LINUX_URL" -o "$UE_ARCHIVE"
           unzip -q "$UE_ARCHIVE" -d "$UE_ROOT" \
-            -x '*.sym' '*.debug' '*.pdb' \
-            '*/Intermediate/Build/Win64/*' \
-            '*/Intermediate/Build/Mac/*' \
-            '*/Intermediate/Build/IOS/*' \
-            '*/Intermediate/Build/TVOS/*' \
+            -x '*.sym' '*.debug' '*.pdb' '*/Intermediate/Build/*' \
             'Engine/Documentation/*' \
             'Engine/Extras/VisualStudioDebugging/*' \
             'Samples/*' \
             'Templates/*' \
             'FeaturePacks/*'
+          unzip -q "$UE_ARCHIVE" -d "$UE_ROOT" \
+            '*/Intermediate/Build/Android/*' \
+            '*/Intermediate/Build/Linux/*'
           rm -f "$UE_ARCHIVE"
+          df -h "$BASE_DIR"
 
           curl --fail --location --retry 3 --connect-timeout 30 "$ZIP_URL" -o "$BASE_DIR/project.zip"
           unzip -q "$BASE_DIR/project.zip" -d "$PROJECT_DIR"
