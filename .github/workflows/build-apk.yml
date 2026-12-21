@@ -105,7 +105,14 @@ jobs:
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
           curl --fail --location --retry 3 --connect-timeout 30 "$UE_LINUX_URL" -o "$UE_ARCHIVE"
-          unzip -q "$UE_ARCHIVE" -d "$UE_ROOT" -x '*.sym' '*.debug' '*.pdb'
+          unzip -q "$UE_ARCHIVE" -d "$UE_ROOT" \
+            -x '*.sym' '*.debug' '*.pdb' \
+            '*/Intermediate/*' \
+            'Engine/Documentation/*' \
+            'Engine/Extras/VisualStudioDebugging/*' \
+            'Samples/*' \
+            'Templates/*' \
+            'FeaturePacks/*'
           rm -f "$UE_ARCHIVE"
 
           curl --fail --location --retry 3 --connect-timeout 30 "$ZIP_URL" -o "$BASE_DIR/project.zip"
