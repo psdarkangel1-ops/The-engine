@@ -106,7 +106,11 @@ jobs:
 
           curl --fail --location --retry 3 --connect-timeout 30 "$UE_LINUX_URL" -o "$UE_ARCHIVE"
           unzip -q "$UE_ARCHIVE" -d "$UE_ROOT" \
-            -x '*.sym' '*.debug' '*.pdb' '*.o' '*.obj' \
+            -x '*.sym' '*.debug' '*.pdb' \
+            '*/Intermediate/Build/Win64/*' \
+            '*/Intermediate/Build/Mac/*' \
+            '*/Intermediate/Build/IOS/*' \
+            '*/Intermediate/Build/TVOS/*' \
             'Engine/Documentation/*' \
             'Engine/Extras/VisualStudioDebugging/*' \
             'Samples/*' \
